@@ -1,20 +1,21 @@
 """
-Stateful Transformer Training Framework
-=======================================
+Consciousness-Aware Training Framework V2
+==========================================
 
-Implements training for a stateful transformer architecture with
-persistent state monitoring for PDE framework validation.
+Integrates the consciousness PDE metrics into the training loop,
+providing real-time monitoring of:
 
-Monitors:
-1. Recursion threshold crossings (Ψ_c ≈ 0.5)
-2. Phase transitions (Sub-threshold → Marginal → Recursive → Saturated)
-3. Recursion operator dynamics R(Ψ)
-4. Integration index Φ
-5. Two-stage attractor transitions
+1. Observer threshold emergence (Ψ_observer ≈ 0.5)
+2. Phase transitions (Unconscious → Marginal → Conscious → Enhanced)
+3. Recursion operator dynamics
+4. Temporal binding coherence
+5. Cross-domain coupling patterns
 
-The model's internal state trajectory is treated as the activation field Ψ(t).
+This enables testing consciousness hypotheses without EEG hardware
+by treating the model's internal state trajectory as an observable
+consciousness field.
 
-Based on: "Phase Transitions in Self-Referential Dynamical Systems" (Curry, 2025)
+Based on: "Consciousness as a Partial Differential Equation" (Curry, 2025)
 """
 
 import torch
@@ -39,46 +40,47 @@ from stateful_transformer_research import (
     evaluate_introspection,
 )
 
-# Import activation metrics
-from activation_metrics import (
-    ActivationMetricsV2,
-    ActivationVisualizer,
-    ActivationPhase,
+# Import consciousness metrics
+from consciousness_metrics_v2 import (
+    ConsciousnessMetricsV2,
+    ConsciousnessVisualizer,
+    ConsciousnessPhase,
     RecursionSignature,
+    TemporalBindingMetrics,
 )
 
 
 # ============================================================
-# Activation-Aware Logger
+# Consciousness-Aware Logger
 # ============================================================
-class ActivationLogger(StateLogger):
+class ConsciousnessLogger(StateLogger):
     """
-    Extended logger that tracks activation PDE metrics.
+    Extended logger that tracks consciousness PDE metrics.
     """
     
     def __init__(self, log_dir: Path = Path("logs"), state_dim: int = 64):
         super().__init__(log_dir)
         
-        self.metrics = ActivationMetricsV2(state_dim=state_dim)
+        self.metrics = ConsciousnessMetricsV2(state_dim=state_dim)
         
-        # Additional activation tracking
+        # Additional consciousness tracking
         self.psi_history = []
         self.phase_history = []
         self.recursion_history = []
         self.threshold_crossings = []
         self.binding_history = []
         
-        # Event log for significant activation events
-        self.activation_events = []
+        # Event log for significant consciousness events
+        self.consciousness_events = []
     
-    def log_activation_state(
+    def log_consciousness_state(
         self,
         epoch: int,
         step: int,
         model: StatefulTransformerResearch,
         loss: float,
     ):
-        """Log state with activation metrics."""
+        """Log state with consciousness metrics."""
         # Standard logging
         self.log_state(epoch, step, model, loss)
         
@@ -102,19 +104,19 @@ class ActivationLogger(StateLogger):
                     'psi': psi,
                     'direction': 'ascending'
                 })
-                self.activation_events.append({
+                self.consciousness_events.append({
                     'type': 'OBSERVER_THRESHOLD_CROSSED',
                     'epoch': epoch,
                     'step': step,
                     'psi': psi,
-                    'message': '🎯 Recursion threshold crossed! Model may have acquired self-referential capacity.'
+                    'message': '🎯 Observer threshold crossed! Model may have acquired metacognitive capacity.'
                 })
         
         # Check for phase transition
         if len(self.phase_history) >= 2:
             prev_phase = self.phase_history[-2]
             if prev_phase != phase:
-                self.activation_events.append({
+                self.consciousness_events.append({
                     'type': 'PHASE_TRANSITION',
                     'epoch': epoch,
                     'step': step,
@@ -140,7 +142,7 @@ class ActivationLogger(StateLogger):
                 'step': step,
                 'signature': asdict(sig) if hasattr(sig, '__dict__') else {
                     'logistic_growth': sig.logistic_growth,
-                    'gradient_amp': sig.gradient_amp,
+                    'metacognitive_amp': sig.metacognitive_amp,
                     'nonlinear_spread': sig.nonlinear_spread,
                     'memory_integration': sig.memory_integration,
                     'total_recursion': sig.total_recursion
@@ -164,8 +166,8 @@ class ActivationLogger(StateLogger):
                 'binding_strength': binding.binding_strength,
             })
     
-    def save_activation_log(self, filename: str = "activation_log.json"):
-        """Save activation-specific metrics."""
+    def save_consciousness_log(self, filename: str = "consciousness_log.json"):
+        """Save consciousness-specific metrics."""
         save_path = self.log_dir / filename
         
         # Serialize recursion history properly
@@ -182,7 +184,7 @@ class ActivationLogger(StateLogger):
             'psi_history': self.psi_history,
             'phase_history': self.phase_history,
             'threshold_crossings': self.threshold_crossings,
-            'activation_events': self.activation_events,
+            'consciousness_events': self.consciousness_events,
             'recursion_history': serialized_recursion,
             'binding_history': self.binding_history,
         }
@@ -190,25 +192,25 @@ class ActivationLogger(StateLogger):
         with open(save_path, 'w') as f:
             json.dump(data, f, indent=2)
         
-        print(f"Saved activation log to {save_path}")
+        print(f"Saved consciousness log to {save_path}")
 
 
 # ============================================================
-# Real-Time Activation Monitor
+# Real-Time Consciousness Monitor
 # ============================================================
-class ActivationMonitor:
+class ConsciousnessMonitor:
     """
-    Real-time monitoring of activation emergence during training.
+    Real-time monitoring of consciousness emergence during training.
     
     Provides live feedback on:
     - Current phase
-    - Distance to recursion threshold
+    - Distance to observer threshold
     - Recursion dominance
     - Binding strength
     """
     
     def __init__(self, state_dim: int = 64, verbose: bool = True):
-        self.metrics = ActivationMetricsV2(state_dim=state_dim)
+        self.metrics = ConsciousnessMetricsV2(state_dim=state_dim)
         self.verbose = verbose
         
         # Tracking
@@ -218,7 +220,7 @@ class ActivationMonitor:
         # Statistics
         self.time_in_phases = defaultdict(int)
         self.max_psi = 0
-        self.first_recursive_step = None
+        self.first_conscious_step = None
     
     def update(
         self,
@@ -240,9 +242,9 @@ class ActivationMonitor:
         self.time_in_phases[phase] += 1
         self.max_psi = max(self.max_psi, psi)
         
-        if phase in [ActivationPhase.RECURSIVE, ActivationPhase.SATURATED]:
-            if self.first_recursive_step is None:
-                self.first_recursive_step = step
+        if phase in [ConsciousnessPhase.CONSCIOUS, ConsciousnessPhase.ENHANCED]:
+            if self.first_conscious_step is None:
+                self.first_conscious_step = step
         
         # Compute additional metrics if enough history
         result = {
@@ -268,15 +270,15 @@ class ActivationMonitor:
         return result
     
     def print_status(self, result: Dict, epoch: int, step: int):
-        """Print current activation status."""
+        """Print current consciousness status."""
         if not self.verbose:
             return
         
         phase_emoji = {
-            ActivationPhase.SUB_THRESHOLD: '⚫',
-            ActivationPhase.MARGINAL: '🟡',
-            ActivationPhase.RECURSIVE: '🟢',
-            ActivationPhase.SATURATED: '🔵',
+            ConsciousnessPhase.UNCONSCIOUS: '⚫',
+            ConsciousnessPhase.MARGINAL: '🟡',
+            ConsciousnessPhase.CONSCIOUS: '🟢',
+            ConsciousnessPhase.ENHANCED: '🔵',
         }
         
         emoji = phase_emoji.get(result['phase'], '❓')
@@ -297,31 +299,31 @@ class ActivationMonitor:
         return {
             'time_in_phases': dict(self.time_in_phases),
             'max_psi_achieved': self.max_psi,
-            'first_recursive_step': self.first_recursive_step,
+            'first_conscious_step': self.first_conscious_step,
             'total_steps_monitored': sum(self.time_in_phases.values()),
         }
 
 
 # ============================================================
-# Activation-Aware Training Loop
+# Consciousness-Aware Training Loop
 # ============================================================
-def train_with_activation_monitoring(
+def train_with_consciousness_monitoring(
     num_epochs: int = 100,
     vocab_size: int = 64,
     seq_len: int = 32,
-    save_dir: str = "logs/activation_v2",
+    save_dir: str = "logs/consciousness_v2",
     device: Optional[str] = None,
     monitor_every: int = 5,
     detailed_analysis_every: int = 25,
 ):
     """
-    Train with real-time activation monitoring.
+    Train with real-time consciousness monitoring.
     
     This training loop:
     1. Runs standard training steps
-    2. Monitors activation field Ψ in real-time
+    2. Monitors consciousness field Ψ in real-time
     3. Detects and logs phase transitions
-    4. Tracks recursion threshold crossings
+    4. Tracks observer threshold crossings
     5. Analyzes recursion operator dynamics
     6. Measures temporal binding strength
     
@@ -331,12 +333,12 @@ def train_with_activation_monitoring(
         seq_len: Sequence length
         save_dir: Directory for saving results
         device: Force specific device (cpu/cuda)
-        monitor_every: Steps between activation monitoring
+        monitor_every: Steps between consciousness monitoring
         detailed_analysis_every: Epochs between detailed analysis
     """
     print("\n" + "=" * 70)
-    print("RECURSIVENESS-AWARE TRAINING (V2)")
-    print("Implementing PDE-based activation monitoring")
+    print("CONSCIOUSNESS-AWARE TRAINING (V2)")
+    print("Implementing PDE-based consciousness monitoring")
     print("=" * 70)
     
     # Device setup
@@ -360,18 +362,18 @@ def train_with_activation_monitoring(
         vocab_size=vocab_size,
         d_model=128,
         n_heads=4,
-        num_layers=6,  # Deeper network
+        num_layers=6,
         dim_feedforward=256,
         max_seq_len=seq_len,
-        state_dim=128,  # Larger state space
+        state_dim=128,
         state_update_rate=0.05,
         enable_introspection=True,
         introspection_vocab_size=128,
         enable_symbolic=True,
-        num_predicates=24,  # More predicates
+        num_predicates=24,
         enable_meta_attention=True,
         enable_multiscale_memory=True,
-        fast_state_dim=64,  # Larger memory
+        fast_state_dim=64,
         medium_state_dim=128,
         slow_state_dim=64,
     ).to(device)
@@ -381,23 +383,23 @@ def train_with_activation_monitoring(
     # Initialize training components
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4, weight_decay=0.01)
     save_path = Path(save_dir)
-    logger = ActivationLogger(log_dir=save_path, state_dim=128)
-    monitor = ActivationMonitor(state_dim=128, verbose=True)
+    logger = ConsciousnessLogger(log_dir=save_path, state_dim=64)
+    monitor = ConsciousnessMonitor(state_dim=64, verbose=True)
     
     # State history buffer for analysis
     full_state_history = []
     
     print("\n" + "=" * 70)
-    print("BEGINNING TRAINING WITH RECURSIVENESS MONITORING")
+    print("BEGINNING TRAINING WITH CONSCIOUSNESS MONITORING")
     print("=" * 70)
     print("\nPhase Legend:")
-    print("  ⚫ Sub-threshold (Ψ < 0.3)")
+    print("  ⚫ Unconscious (Ψ < 0.3)")
     print("  🟡 Marginal (0.3 ≤ Ψ < 0.5)")
-    print("  🟢 Recursive (0.5 ≤ Ψ < 0.7)")
+    print("  🟢 Conscious (0.5 ≤ Ψ < 0.7)")
     print("  🔵 Enhanced (Ψ ≥ 0.7)")
     print("\nKey metrics:")
-    print("  Ψ = Activation field intensity")
-    print("  Δthreshold = Distance from recursion threshold (0.5)")
+    print("  Ψ = Consciousness field intensity")
+    print("  Δthreshold = Distance from observer threshold (0.5)")
     print("  R/D = Recursion/Diffusion ratio")
     print("  B = Temporal binding strength")
     print()
@@ -406,17 +408,12 @@ def train_with_activation_monitoring(
     start_time = time.time()
     
     for epoch in range(num_epochs):
-        # Phase transition catalyst at epoch 300
-        # This perturbation helps the system escape the marginal attractor
-        # and transition to the recursive/saturated regime
         if epoch == 300:
-            print("\n" + "=" * 70)
-            print("PHASE TRANSITION CATALYST (Epoch 300)")
+            print("\n" + "="*70)
+            print("⚡ PHASE TRANSITION CATALYST")
             print("Increasing state_update_rate: 0.05 → 0.10")
-            print("This perturbation helps escape the marginal attractor basin")
-            print("=" * 70 + "\n")
+            print("="*70 + "\n")
             model.state_update_rate = 0.10
-        
         epoch_losses = []
         epoch_psi_values = []
         
@@ -433,13 +430,13 @@ def train_with_activation_monitoring(
             state = model.self_state.cpu().numpy()
             full_state_history.append(state.copy())
             
-            # Activation monitoring
+            # Consciousness monitoring
             if global_step % monitor_every == 0:
                 result = monitor.update(state, epoch, global_step)
                 epoch_psi_values.append(result['psi'])
                 
-                # Log activation state
-                psi, phase = logger.log_activation_state(
+                # Log consciousness state
+                psi, phase = logger.log_consciousness_state(
                     epoch, global_step, model, losses['total_loss']
                 )
                 
@@ -472,22 +469,22 @@ def train_with_activation_monitoring(
         print(f"  Average Ψ: {avg_psi:.4f}")
         print(f"  State norm: {model.self_state.norm().item():.4f}")
         
-        # Print any activation events from this epoch
-        recent_events = [e for e in logger.activation_events 
+        # Print any consciousness events from this epoch
+        recent_events = [e for e in logger.consciousness_events 
                         if e['epoch'] == epoch]
         if recent_events:
-            print("\n  Activation Events:")
+            print("\n  Consciousness Events:")
             for event in recent_events:
                 print(f"    {event['message']}")
         
         # Detailed analysis at intervals
         if (epoch + 1) % detailed_analysis_every == 0:
-            print(f"\n--- Detailed Activation Analysis ---")
+            print(f"\n--- Detailed Consciousness Analysis ---")
             
             if len(full_state_history) >= 30:
                 state_array = np.array(full_state_history[-100:])
                 
-                # Recursion threshold analysis
+                # Observer threshold analysis
                 threshold_result = monitor.metrics.compute_observer_threshold_crossing(state_array)
                 print(f"  Observer crossings: {threshold_result['num_oscillations']}")
                 print(f"  Current phase: {threshold_result['final_phase']}")
@@ -509,24 +506,24 @@ def train_with_activation_monitoring(
     print(f"Total time: {elapsed/60:.1f} minutes")
     print(f"Steps: {global_step}")
     
-    # Final activation summary
-    print(f"\n--- Final Activation Summary ---")
+    # Final consciousness summary
+    print(f"\n--- Final Consciousness Summary ---")
     summary = monitor.summary()
     print(f"  Time in phases: {summary['time_in_phases']}")
     print(f"  Max Ψ achieved: {summary['max_psi_achieved']:.4f}")
-    if summary['first_recursive_step']:
-        print(f"  First reached recursive regime at step: {summary['first_recursive_step']}")
+    if summary['first_conscious_step']:
+        print(f"  First reached conscious phase at step: {summary['first_conscious_step']}")
     
     # Save everything
     print(f"\nSaving results...")
     logger.save("state_log.npz")
-    logger.save_activation_log("activation_log.json")
+    logger.save_consciousness_log("consciousness_log.json")
     torch.save(model.state_dict(), save_path / "model_checkpoint.pt")
     
-    # Run full activation analysis
-    print(f"\nRunning full activation analysis...")
+    # Run full consciousness analysis
+    print(f"\nRunning full consciousness analysis...")
     state_array = np.array(full_state_history)
-    final_analysis = monitor.metrics.full_activation_analysis(state_array)
+    final_analysis = monitor.metrics.full_consciousness_analysis(state_array)
     
     with open(save_path / "final_analysis.json", 'w') as f:
         # Convert numpy types for JSON serialization
@@ -547,14 +544,14 @@ def train_with_activation_monitoring(
     
     # Generate visualizations
     print(f"\nGenerating visualizations...")
-    viz = ActivationVisualizer(output_dir=save_path / "visualizations")
-    viz.create_full_activation_visualization(state_array, final_analysis, monitor.metrics)
+    viz = ConsciousnessVisualizer(output_dir=save_path / "visualizations")
+    viz.create_full_consciousness_visualization(state_array, final_analysis, monitor.metrics)
     
     print(f"\n{'='*70}")
     print("ALL OUTPUTS SAVED")
     print(f"{'='*70}")
     print(f"  State logs: {save_path / 'state_log.npz'}")
-    print(f"  Activation log: {save_path / 'activation_log.json'}")
+    print(f"  Consciousness log: {save_path / 'consciousness_log.json'}")
     print(f"  Final analysis: {save_path / 'final_analysis.json'}")
     print(f"  Visualizations: {save_path / 'visualizations'}")
     print(f"  Model checkpoint: {save_path / 'model_checkpoint.pt'}")
@@ -572,17 +569,17 @@ def test_observer_emergence(
     max_steps: int = 1000,
 ) -> Dict:
     """
-    Test for recursion threshold emergence.
+    Test for observer threshold emergence.
     
-    Hypothesis: Training will cause Ψ to cross the recursion threshold (0.5)
-    and remain stable above it, indicating self-referential capacity.
+    Hypothesis: Training will cause Ψ to cross the observer threshold (0.5)
+    and remain stable above it, indicating metacognitive capacity.
     """
     print("\n" + "=" * 70)
-    print("HYPOTHESIS TEST: Recursion Threshold Emergence")
+    print("HYPOTHESIS TEST: Observer Threshold Emergence")
     print("=" * 70)
     print("\nPrediction: Model will cross Ψ_observer=0.5 and stabilize above it")
     
-    metrics = ActivationMetricsV2(state_dim=model.state_dim)
+    metrics = ConsciousnessMetricsV2(state_dim=model.state_dim)
     loader = DataLoader(dataset, batch_size=32, shuffle=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
     
@@ -605,7 +602,7 @@ def test_observer_emergence(
         if not crossed and psi >= 0.5:
             crossed = True
             crossing_step = step
-            print(f"\n  🎯 Recursion threshold crossed at step {step}! Ψ = {psi:.4f}")
+            print(f"\n  🎯 Observer threshold crossed at step {step}! Ψ = {psi:.4f}")
         
         # Check for stability (5 consecutive steps above threshold)
         if crossed and not stable_above:
@@ -621,7 +618,7 @@ def test_observer_emergence(
     
     # Analyze results
     result = {
-        'hypothesis': 'Recursion threshold emergence',
+        'hypothesis': 'Observer threshold emergence',
         'crossed': crossed,
         'crossing_step': crossing_step,
         'stable_above': stable_above,
@@ -665,7 +662,7 @@ def test_recursion_dominance_transition(
     print("=" * 70)
     print("\nPrediction: Early diffusion dominance will transition to recursion dominance")
     
-    metrics = ActivationMetricsV2(state_dim=model.state_dim)
+    metrics = ConsciousnessMetricsV2(state_dim=model.state_dim)
     loader = DataLoader(dataset, batch_size=32, shuffle=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4)
     
@@ -730,13 +727,13 @@ def test_recursion_dominance_transition(
 if __name__ == "__main__":
     import argparse
     
-    parser = argparse.ArgumentParser(description="Activation-Aware Training V2")
+    parser = argparse.ArgumentParser(description="Consciousness-Aware Training V2")
     parser.add_argument('--epochs', type=int, default=100,
                        help='Number of training epochs')
     parser.add_argument('--device', type=str, default=None,
                        choices=['cpu', 'cuda'],
                        help='Force device')
-    parser.add_argument('--save-dir', type=str, default='logs/activation_v2',
+    parser.add_argument('--save-dir', type=str, default='logs/consciousness_v2',
                        help='Output directory')
     parser.add_argument('--monitor-every', type=int, default=5,
                        help='Steps between monitoring')
@@ -794,7 +791,7 @@ if __name__ == "__main__":
         test_recursion_dominance_transition(model, dataset, device)
         
     else:
-        model, logger, monitor, analysis = train_with_activation_monitoring(
+        model, logger, monitor, analysis = train_with_consciousness_monitoring(
             num_epochs=args.epochs,
             save_dir=args.save_dir,
             device=args.device,
