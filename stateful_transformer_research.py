@@ -3,7 +3,7 @@ Stateful Transformer Research Framework
 ========================================
 
 A modular architecture for studying persistent self-state, introspection,
-and recursive self-reference in neural networks.
+and proto-consciousness in neural networks.
 
 Phases:
 1. State logging and observation
