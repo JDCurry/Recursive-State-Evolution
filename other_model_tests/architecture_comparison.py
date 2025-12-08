@@ -482,15 +482,23 @@ def compute_psi(state: torch.Tensor) -> float:
 
 
 def compute_phase(psi: float) -> str:
-    """Determine activation phase from Psi."""
-    if psi < 0.3:
-        return "unconscious"
-    elif psi < 0.5:
-        return "marginal"
-    elif psi < 0.7:
-        return "conscious"
+    """
+    Determine activation phase from Psi.
+    
+    Phases match paper terminology (Table 2):
+    - I (Sub-threshold): Psi < 0.30
+    - II (Marginal): 0.30 <= Psi < 0.50
+    - III (Recursive): 0.50 <= Psi < 0.70
+    - IV (Saturated): Psi >= 0.70
+    """
+    if psi < 0.30:
+        return "Sub-threshold"
+    elif psi < 0.50:
+        return "Marginal"
+    elif psi < 0.70:
+        return "Recursive"
     else:
-        return "enhanced"
+        return "Saturated"
 
 
 def compute_state_velocity(state_history: List[torch.Tensor]) -> List[float]:

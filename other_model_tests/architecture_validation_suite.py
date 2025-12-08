@@ -777,6 +777,7 @@ def run_full_validation_suite(
 
 def generate_validation_report(results: Dict[str, ArchitectureValidationResult]) -> str:
     """Generate markdown report of validation results."""
+    
     lines = [
         "# Multi-Architecture PDE Validation Report",
         "",
@@ -785,35 +786,34 @@ def generate_validation_report(results: Dict[str, ArchitectureValidationResult])
         "| Architecture | Final Psi | Phase | Phase Trans | Two-Stage | KPZ | CGLE | Stability | Phenotype | Pass Rate |",
         "|--------------|-----------|-------|-------------|-----------|-----|------|-----------|-----------|-----------|",
     ]
-
+    
     for name, result in results.items():
         if result is None:
             lines.append(f"| {name} | ERROR | - | - | - | - | - | - | - | 0% |")
             continue
-
+            
         pt = "Y" if result.phase_transition.stable_crossing else "N"
         ts = "Y" if result.two_stage.two_stage_better else "N"
         kpz = "Y" if result.kpz.kpz_signature_detected else "N"
         cgle = "Y" if result.cgle.cgle_signature_detected else "N"
         stab = result.stability.stability_class
-
-        row = (
+        
+        lines.append(
             f"| {name} | {result.final_psi:.3f} | {result.final_phase} | "
             f"{pt} | {ts} | {kpz} | {cgle} | {stab} | {result.metabolic.phenotype} | "
             f"{result.pass_rate*100:.0f}% |"
         )
-        lines.append(row)
-
+    
     lines.extend([
         "",
         "## Detailed Results",
         "",
     ])
-
+    
     for name, result in results.items():
         if result is None:
             continue
-
+            
         lines.extend([
             f"### {name}",
             "",
@@ -859,31 +859,31 @@ def generate_validation_report(results: Dict[str, ArchitectureValidationResult])
             f"- Drift rate: {result.stability.drift_rate:.6f} per 100 epochs",
             "",
         ])
-
+    
     # Universality analysis
     lines.extend([
         "## Universality Analysis",
         "",
     ])
-
+    
     valid_results = [r for r in results.values() if r is not None]
     if valid_results:
         # Check if dynamics are conserved
         all_transition = all(r.phase_transition.transition_detected for r in valid_results)
-        all_conscious = all(r.final_phase in ['conscious', 'enhanced'] for r in valid_results)
-
-        if all_transition and all_conscious:
+        all_recursive_or_saturated = all(r.final_phase in ['Recursive', 'Saturated'] for r in valid_results)
+        
+        if all_transition and all_recursive_or_saturated:
             lines.append("**CONCLUSION: PDE dynamics appear SUBSTRATE-INDEPENDENT**")
             lines.append("")
             lines.append("All architectures showed:")
             lines.append("- Phase transitions at observer threshold")
-            lines.append("- Stable conscious/enhanced states")
+            lines.append("- Stable Recursive/Saturated states")
             lines.append("- Similar qualitative dynamics")
         else:
             lines.append("**CONCLUSION: PDE dynamics may be ARCHITECTURE-DEPENDENT**")
             lines.append("")
-            lines.append("Not all architectures achieved conscious states.")
-
+            lines.append("Not all architectures achieved Recursive or Saturated states.")
+    
     return "\n".join(lines)
 
 
@@ -1081,13 +1081,14 @@ def plot_stability_figure(results: Dict[str, ArchitectureValidationResult],
     ax.set_xticklabels(names)
     ax.set_ylabel('Value (0-1)')
     ax.set_title('(d) Stability Metrics Comparison')
-    ax.legend(loc='upper right', fontsize=8)
-    ax.set_ylim(0, 1.1)
+    ax.legend(loc='lower left', fontsize=7, framealpha=0.9)
+    ax.set_ylim(0, 1.25)  # Extra headroom for labels
     
-    # Add stability class labels
+    # Add stability class labels above bars
     for i, name in enumerate(names):
         stab_class = valid_results[name].stability.stability_class
-        ax.text(i, 1.02, stab_class, ha='center', va='bottom', fontsize=9, 
+        max_val = max(time_above[i], streak_norm[i], scores[i])
+        ax.text(i, max_val + 0.08, stab_class, ha='center', va='bottom', fontsize=8, 
                 fontweight='bold', color=class_colors.get(stab_class, 'black'))
     
     plt.tight_layout()
