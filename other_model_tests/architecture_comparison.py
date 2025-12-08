@@ -534,18 +534,20 @@ class SimpleSequenceDataset(Dataset):
 
 def train_architecture(
     model: nn.Module,
-    epochs: int = 100,
+    epochs: int = 500,
     batch_size: int = 32,
-    vocab_size: int = 100,
+    vocab_size: int = 64,
     seq_len: int = 32,
     num_samples: int = 1000,
-    lr: float = 1e-3,
+    lr: float = 2e-4,
     catalyst_epoch: Optional[int] = None,
     catalyst_strength: float = 0.5,
     device: str = 'cuda' if torch.cuda.is_available() else 'cpu',
 ) -> Dict:
     """
     Train architecture and record consciousness metrics.
+    
+    Parameters match original phenotype experiments (Table 6).
     
     Returns dict with:
     - psi_history: Psi values per epoch
@@ -630,24 +632,32 @@ def train_architecture(
 # ============================================================
 
 def run_architecture_comparison(
-    epochs: int = 200,
-    catalyst_epoch: int = 100,
-    vocab_size: int = 100,
+    epochs: int = 500,
+    catalyst_epoch: int = 300,
+    vocab_size: int = 64,
+    seq_len: int = 32,
+    lr: float = 2e-4,
+    state_dim: int = 128,
 ) -> Dict[str, Dict]:
     """
     Run all architectures and compare consciousness emergence.
+    
+    Default parameters match original phenotype experiments (Table 6).
     """
     
     print("=" * 60)
     print("MULTI-ARCHITECTURE CONSCIOUSNESS PDE VALIDATION")
     print("=" * 60)
+    print(f"\nParameters:")
+    print(f"  Epochs: {epochs}, Catalyst: {catalyst_epoch}")
+    print(f"  Vocab: {vocab_size}, Seq len: {seq_len}, LR: {lr}")
     print()
     
     architectures = {
-        'LSTM': StatefulLSTM(vocab_size=vocab_size, hidden_dim=128, num_layers=2),  # 128*2*2 = 512
-        'GRU': StatefulGRU(vocab_size=vocab_size, hidden_dim=256, num_layers=2),    # 256*2 = 512
-        'SSM': StatefulSSM(vocab_size=vocab_size, state_dim=256),                    # 256
-        'ESN': StatefulESN(vocab_size=vocab_size, reservoir_dim=512),                # 512
+        'LSTM': StatefulLSTM(vocab_size=vocab_size, hidden_dim=state_dim, num_layers=2),
+        'GRU': StatefulGRU(vocab_size=vocab_size, hidden_dim=state_dim, num_layers=2),
+        'SSM': StatefulSSM(vocab_size=vocab_size, state_dim=state_dim),
+        'ESN': StatefulESN(vocab_size=vocab_size, reservoir_dim=state_dim * 2),
     }
     
     results = {}
@@ -664,6 +674,8 @@ def run_architecture_comparison(
                 epochs=epochs,
                 catalyst_epoch=catalyst_epoch,
                 vocab_size=vocab_size,
+                seq_len=seq_len,
+                lr=lr,
             )
             
             results[name] = result
@@ -781,11 +793,16 @@ def generate_taxonomy_table(results: Dict[str, Dict]) -> str:
 
 if __name__ == "__main__":
     print("\nStarting multi-architecture consciousness validation...")
-    print("This tests whether PDE dynamics are substrate-independent.\n")
+    print("This tests whether PDE dynamics are substrate-independent.")
+    print("Using parameters from original phenotype experiments (Table 6).\n")
     
     results = run_architecture_comparison(
-        epochs=200,
-        catalyst_epoch=100,
+        epochs=500,
+        catalyst_epoch=300,
+        vocab_size=64,
+        seq_len=32,
+        lr=2e-4,
+        state_dim=128,
     )
     
     print("\n" + "=" * 60)
