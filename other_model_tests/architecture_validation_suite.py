@@ -2,6 +2,9 @@
 Multi-Architecture PDE Validation Suite
 ========================================
 
+Comprehensive validation of phase transition PDE predictions across
+different computational substrates.
+
 Tests:
 1. Phase Transitions - Threshold crossing at Psi_c ≈ 0.5
 2. Two-Stage Dynamics - Exponential + homeostatic attractor fit
@@ -737,7 +740,7 @@ def run_full_validation_suite(
     Default parameters match original phenotype experiments (Table 6).
     """
     print("=" * 70)
-    print("MULTI-ARCHITECTURE CONSCIOUSNESS PDE VALIDATION SUITE")
+    print("MULTI-ARCHITECTURE PHASE TRANSITION PDE VALIDATION SUITE")
     print("=" * 70)
     print(f"\nParameters (matching original experiments):")
     print(f"  Epochs: {epochs}")
@@ -774,7 +777,6 @@ def run_full_validation_suite(
 
 def generate_validation_report(results: Dict[str, ArchitectureValidationResult]) -> str:
     """Generate markdown report of validation results."""
-    
     lines = [
         "# Multi-Architecture PDE Validation Report",
         "",
@@ -783,34 +785,35 @@ def generate_validation_report(results: Dict[str, ArchitectureValidationResult])
         "| Architecture | Final Psi | Phase | Phase Trans | Two-Stage | KPZ | CGLE | Stability | Phenotype | Pass Rate |",
         "|--------------|-----------|-------|-------------|-----------|-----|------|-----------|-----------|-----------|",
     ]
-    
+
     for name, result in results.items():
         if result is None:
             lines.append(f"| {name} | ERROR | - | - | - | - | - | - | - | 0% |")
             continue
-            
+
         pt = "Y" if result.phase_transition.stable_crossing else "N"
         ts = "Y" if result.two_stage.two_stage_better else "N"
         kpz = "Y" if result.kpz.kpz_signature_detected else "N"
         cgle = "Y" if result.cgle.cgle_signature_detected else "N"
         stab = result.stability.stability_class
-        
-        lines.append(
+
+        row = (
             f"| {name} | {result.final_psi:.3f} | {result.final_phase} | "
             f"{pt} | {ts} | {kpz} | {cgle} | {stab} | {result.metabolic.phenotype} | "
             f"{result.pass_rate*100:.0f}% |"
         )
-    
+        lines.append(row)
+
     lines.extend([
         "",
         "## Detailed Results",
         "",
     ])
-    
+
     for name, result in results.items():
         if result is None:
             continue
-            
+
         lines.extend([
             f"### {name}",
             "",
@@ -856,19 +859,19 @@ def generate_validation_report(results: Dict[str, ArchitectureValidationResult])
             f"- Drift rate: {result.stability.drift_rate:.6f} per 100 epochs",
             "",
         ])
-    
+
     # Universality analysis
     lines.extend([
         "## Universality Analysis",
         "",
     ])
-    
+
     valid_results = [r for r in results.values() if r is not None]
     if valid_results:
         # Check if dynamics are conserved
         all_transition = all(r.phase_transition.transition_detected for r in valid_results)
         all_conscious = all(r.final_phase in ['conscious', 'enhanced'] for r in valid_results)
-        
+
         if all_transition and all_conscious:
             lines.append("**CONCLUSION: PDE dynamics appear SUBSTRATE-INDEPENDENT**")
             lines.append("")
@@ -880,7 +883,7 @@ def generate_validation_report(results: Dict[str, ArchitectureValidationResult])
             lines.append("**CONCLUSION: PDE dynamics may be ARCHITECTURE-DEPENDENT**")
             lines.append("")
             lines.append("Not all architectures achieved conscious states.")
-    
+
     return "\n".join(lines)
 
 
@@ -906,7 +909,7 @@ def plot_validation_comparison(results: Dict[str, ArchitectureValidationResult],
     ax.axhline(0.7, color='gray', linestyle=':', alpha=0.5)
     ax.set_xlabel('Epoch')
     ax.set_ylabel('Psi')
-    ax.set_title('(a) Consciousness Trajectories')
+    ax.set_title('(a) Activation Trajectories')
     ax.legend()
     ax.set_ylim(0, 1)
     
@@ -993,6 +996,105 @@ def plot_validation_comparison(results: Dict[str, ArchitectureValidationResult],
     plt.close()
     
     print(f"\nSaved validation plot to {output_dir / 'architecture_validation_suite.png'}")
+    
+    # Generate dedicated stability figure for paper
+    plot_stability_figure(results, output_dir)
+
+
+def plot_stability_figure(results: Dict[str, ArchitectureValidationResult], 
+                          output_dir: Path = Path('figures')):
+    """Generate publication-quality stability comparison figure."""
+    
+    valid_results = {k: v for k, v in results.items() if v is not None}
+    if not valid_results:
+        return
+    
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+    
+    colors = {'LSTM': '#e74c3c', 'GRU': '#3498db', 'SSM': '#27ae60', 'ESN': '#9b59b6'}
+    
+    names = list(valid_results.keys())
+    
+    # (a) Psi trajectories - the key visualization
+    ax = axes[0, 0]
+    for name, result in valid_results.items():
+        ax.plot(result.psi_history, label=f"{name} ({result.stability.stability_class})", 
+                color=colors.get(name, 'gray'), alpha=0.8, linewidth=1.5)
+    ax.axhline(0.5, color='gray', linestyle='--', alpha=0.5, label='Threshold')
+    ax.axhline(0.7, color='gray', linestyle=':', alpha=0.3)
+    ax.axvline(300, color='orange', linestyle='--', alpha=0.5, label='Catalyst')
+    ax.set_xlabel('Epoch')
+    ax.set_ylabel('Activation Field (Psi)')
+    ax.set_title('(a) Activation Trajectories by Architecture')
+    ax.legend(loc='lower right', fontsize=8)
+    ax.set_ylim(0, 1.05)
+    ax.set_xlim(0, 500)
+    
+    # (b) Stability score vs Final Psi
+    ax = axes[0, 1]
+    for name in names:
+        r = valid_results[name]
+        ax.scatter(r.final_psi, r.stability.stability_score, 
+                   s=200, c=colors.get(name, 'gray'), label=name, alpha=0.8, edgecolors='black')
+        ax.annotate(name, (r.final_psi, r.stability.stability_score), 
+                    xytext=(5, 5), textcoords='offset points', fontsize=9)
+    ax.set_xlabel('Final Psi')
+    ax.set_ylabel('Stability Score')
+    ax.set_title('(b) Stability vs Activation Level')
+    ax.set_xlim(0.4, 1.0)
+    ax.set_ylim(0, 1.0)
+    ax.axhline(0.5, color='gray', linestyle='--', alpha=0.3)
+    ax.axvline(0.5, color='gray', linestyle='--', alpha=0.3)
+    
+    # (c) Threshold crossings (log scale)
+    ax = axes[1, 0]
+    crossings = [max(1, valid_results[n].stability.crossing_count) for n in names]  # min 1 for log scale
+    bars = ax.bar(names, crossings, color=[colors.get(n, 'gray') for n in names], alpha=0.8)
+    ax.set_ylabel('Threshold Crossings (log scale)')
+    ax.set_title('(c) Attractor Stability: Threshold Crossings')
+    ax.set_yscale('log')
+    ax.set_ylim(0.5, 200)
+    # Add value labels
+    for bar, val in zip(bars, [valid_results[n].stability.crossing_count for n in names]):
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() * 1.1, 
+                str(val), ha='center', va='bottom', fontsize=10)
+    
+    # (d) Stability classification summary
+    ax = axes[1, 1]
+    stability_classes = ['Locked', 'Stable', 'Oscillating', 'Unstable']
+    class_colors = {'Locked': '#2ecc71', 'Stable': '#3498db', 'Oscillating': '#f39c12', 'Unstable': '#e74c3c'}
+    
+    # Create data for grouped bar chart
+    metrics = ['Time Above\nThreshold', 'Longest\nStreak (/500)', 'Stability\nScore']
+    x = np.arange(len(names))
+    width = 0.25
+    
+    time_above = [valid_results[n].stability.time_above_threshold for n in names]
+    streak_norm = [valid_results[n].stability.longest_streak_above / 500 for n in names]
+    scores = [valid_results[n].stability.stability_score for n in names]
+    
+    ax.bar(x - width, time_above, width, label='Time Above Threshold', color='steelblue', alpha=0.8)
+    ax.bar(x, streak_norm, width, label='Longest Streak (normalized)', color='coral', alpha=0.8)
+    ax.bar(x + width, scores, width, label='Stability Score', color='forestgreen', alpha=0.8)
+    
+    ax.set_xticks(x)
+    ax.set_xticklabels(names)
+    ax.set_ylabel('Value (0-1)')
+    ax.set_title('(d) Stability Metrics Comparison')
+    ax.legend(loc='upper right', fontsize=8)
+    ax.set_ylim(0, 1.1)
+    
+    # Add stability class labels
+    for i, name in enumerate(names):
+        stab_class = valid_results[name].stability.stability_class
+        ax.text(i, 1.02, stab_class, ha='center', va='bottom', fontsize=9, 
+                fontweight='bold', color=class_colors.get(stab_class, 'black'))
+    
+    plt.tight_layout()
+    plt.savefig(output_dir / 'fig_architecture_stability.png', dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    print(f"Saved stability figure to {output_dir / 'fig_architecture_stability.png'}")
 
 
 # ============================================================
@@ -1025,6 +1127,8 @@ if __name__ == "__main__":
             return int(obj)
         elif isinstance(obj, (np.floating, np.float32, np.float64)):
             return float(obj)
+        elif isinstance(obj, (np.bool_, bool)):
+            return bool(obj)
         elif isinstance(obj, np.ndarray):
             return obj.tolist()
         elif isinstance(obj, dict):

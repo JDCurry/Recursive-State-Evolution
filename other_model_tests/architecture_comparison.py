@@ -1,8 +1,8 @@
 """
-Multi-Architecture Consciousness PDE Validation
-================================================
+Multi-Architecture Phase Transition PDE Validation
+===================================================
 
-Tests whether consciousness-like dynamics emerge across different
+Tests whether phase transition dynamics emerge across different
 computational substrates, validating the universality hypothesis:
 
     "Is the PDE framework universal across heterogeneous 
@@ -373,7 +373,7 @@ class StatefulESN(nn.Module, StatefulArchitecture):
     - Only readout layer is trained
     - State emerges from dynamics, not learned representations
     
-    This tests whether consciousness-like dynamics require
+    This tests whether phase transition dynamics require
     learned representations or can emerge from random dynamics.
     """
     
@@ -459,7 +459,7 @@ class StatefulESN(nn.Module, StatefulArchitecture):
 
 
 # ============================================================
-# CONSCIOUSNESS METRICS (Architecture-Agnostic)
+# ACTIVATION METRICS (Architecture-Agnostic)
 # ============================================================
 
 def compute_psi(state: torch.Tensor) -> float:
@@ -482,7 +482,7 @@ def compute_psi(state: torch.Tensor) -> float:
 
 
 def compute_phase(psi: float) -> str:
-    """Determine consciousness phase from Psi."""
+    """Determine activation phase from Psi."""
     if psi < 0.3:
         return "unconscious"
     elif psi < 0.5:
@@ -545,7 +545,7 @@ def train_architecture(
     device: str = 'cuda' if torch.cuda.is_available() else 'cpu',
 ) -> Dict:
     """
-    Train architecture and record consciousness metrics.
+    Train architecture and record activation metrics.
     
     Parameters match original phenotype experiments (Table 6).
     
@@ -554,7 +554,7 @@ def train_architecture(
     - state_history: State snapshots
     - loss_history: Training loss
     - phase_transitions: Detected transitions
-    - final_phase: Final consciousness phase
+    - final_phase: Final activation phase
     """
     
     model = model.to(device)
@@ -640,13 +640,13 @@ def run_architecture_comparison(
     state_dim: int = 128,
 ) -> Dict[str, Dict]:
     """
-    Run all architectures and compare consciousness emergence.
+    Run all architectures and compare phase transition emergence.
     
     Default parameters match original phenotype experiments (Table 6).
     """
     
     print("=" * 60)
-    print("MULTI-ARCHITECTURE CONSCIOUSNESS PDE VALIDATION")
+    print("MULTI-ARCHITECTURE PHASE TRANSITION PDE VALIDATION")
     print("=" * 60)
     print(f"\nParameters:")
     print(f"  Epochs: {epochs}, Catalyst: {catalyst_epoch}")
@@ -724,7 +724,7 @@ def plot_comparison(results: Dict[str, Dict], output_path: Path = Path('figures'
     ax.axhline(0.7, color='gray', linestyle=':', alpha=0.5)
     ax.set_xlabel('Epoch')
     ax.set_ylabel('Psi')
-    ax.set_title('(a) Consciousness Field Evolution')
+    ax.set_title('(a) Activation Field Evolution')
     ax.legend()
     ax.set_ylim(0, 1)
     
@@ -736,7 +736,7 @@ def plot_comparison(results: Dict[str, Dict], output_path: Path = Path('figures'
     ax.axhline(0.5, color='gray', linestyle='--', alpha=0.5)
     ax.axhline(0.7, color='gray', linestyle=':', alpha=0.5)
     ax.set_ylabel('Final Psi')
-    ax.set_title('(b) Final Consciousness Level')
+    ax.set_title('(b) Final Activation Level')
     ax.set_ylim(0, 1)
     
     # (c) Psi variance (stability)
@@ -792,7 +792,7 @@ def generate_taxonomy_table(results: Dict[str, Dict]) -> str:
 # ============================================================
 
 if __name__ == "__main__":
-    print("\nStarting multi-architecture consciousness validation...")
+    print("\nStarting multi-architecture phase transition validation...")
     print("This tests whether PDE dynamics are substrate-independent.")
     print("Using parameters from original phenotype experiments (Table 6).\n")
     
@@ -844,4 +844,4 @@ if __name__ == "__main__":
     print("  - Similar attractor dynamics")
     print("Then: PDE framework is SUBSTRATE-INDEPENDENT")
     print("\nIf only specific architectures work:")
-    print("Then: Consciousness requires PARTICULAR architectural features")
+    print("Then: Phase transitions require PARTICULAR architectural features")
