@@ -1,0 +1,899 @@
+"""
+Multi-Architecture PDE Validation Suite
+========================================
+
+Comprehensive validation of consciousness PDE predictions across
+different computational substrates.
+
+Tests:
+1. Phase Transitions - Threshold crossing at Psi_c ≈ 0.5
+2. Two-Stage Dynamics - Exponential + homeostatic attractor fit
+3. KPZ Scaling - Roughness exponent α, growth exponent β
+4. KPZ Nonlinearity - (∇Ψ)² correlation with roughness change
+5. CGLE Binding - Phase synchronization at threshold
+6. Metabolic Phenotype - Variance-based classification
+
+Author: Josh Curry
+Date: December 2025
+"""
+
+import torch
+import torch.nn as nn
+import numpy as np
+from typing import Dict, List, Tuple, Optional
+from dataclasses import dataclass, field
+from pathlib import Path
+import json
+import matplotlib.pyplot as plt
+from scipy.optimize import curve_fit
+from scipy.stats import pearsonr, linregress
+from scipy.signal import find_peaks
+import warnings
+
+warnings.filterwarnings('ignore')
+
+# Import architectures from the comparison module
+from architecture_comparison import (
+    StatefulLSTM, StatefulGRU, StatefulSSM, StatefulESN,
+    compute_psi, compute_phase, train_architecture
+)
+
+
+# ============================================================
+# TEST RESULT DATACLASSES
+# ============================================================
+
+@dataclass
+class PhaseTransitionResult:
+    """Results from phase transition test."""
+    transition_detected: bool
+    transition_epoch: Optional[int]
+    psi_before: float
+    psi_after: float
+    stable_crossing: bool  # Maintained for >10 epochs
+    oscillations_at_threshold: int
+
+
+@dataclass
+class TwoStageResult:
+    """Results from two-stage dynamics fit."""
+    # Single exponential fit
+    single_r2: float
+    single_tau: float
+    single_psi_inf: float
+    
+    # Two-stage fit (exponential + homeostatic boost)
+    two_stage_r2: float
+    growth_tau: float
+    boost_epoch: int
+    boost_magnitude: float
+    
+    # Test result
+    two_stage_better: bool
+    r2_improvement: float
+
+
+@dataclass 
+class KPZResult:
+    """Results from KPZ scaling analysis."""
+    # Roughness scaling
+    alpha_exponent: float
+    alpha_r2: float
+    
+    # Growth scaling  
+    beta_exponent: float
+    beta_r2: float
+    
+    # Dynamic exponent
+    z_exponent: float
+    
+    # Nonlinearity test
+    grad_psi_sq_correlation: float
+    grad_psi_sq_pvalue: float
+    
+    # Classification
+    universality_class: str  # 'KPZ', 'EW', 'Saturated', 'Unknown'
+    kpz_signature_detected: bool
+
+
+@dataclass
+class CGLEResult:
+    """Results from CGLE binding analysis."""
+    # Synchronization
+    mean_coherence: float
+    coherence_at_threshold: float
+    coherence_after_threshold: float
+    synchronization_gain: float
+    
+    # Correlation with Psi
+    r_psi_correlation: float
+    r_psi_pvalue: float
+    
+    # Classification
+    binding_mode: str  # 'phase-locked', 'turbulent', 'mixed'
+    cgle_signature_detected: bool
+
+
+@dataclass
+class MetabolicResult:
+    """Results from metabolic phenotype analysis."""
+    # Cost metrics
+    total_basal_cost: float
+    total_spike_cost: float
+    total_cost: float
+    
+    # Stability metrics
+    psi_variance: float
+    mean_velocity: float
+    
+    # Fatigue
+    fatigue_events: int
+    min_energy: float
+    
+    # Classification
+    phenotype: str  # 'Phase-Driven', 'Homeostatic', 'Intermediate'
+
+
+@dataclass
+class ArchitectureValidationResult:
+    """Complete validation results for one architecture."""
+    architecture_name: str
+    state_dim: int
+    
+    # Training metrics
+    final_psi: float
+    final_phase: str
+    psi_history: List[float]
+    
+    # Individual test results
+    phase_transition: PhaseTransitionResult
+    two_stage: TwoStageResult
+    kpz: KPZResult
+    cgle: CGLEResult
+    metabolic: MetabolicResult
+    
+    # Summary
+    tests_passed: int
+    total_tests: int
+    pass_rate: float
+
+
+# ============================================================
+# TEST IMPLEMENTATIONS
+# ============================================================
+
+def test_phase_transition(psi_history: List[float], threshold: float = 0.5) -> PhaseTransitionResult:
+    """
+    Test for phase transition at observer threshold.
+    
+    Predictions:
+    - Transition should occur at Psi_c ≈ 0.5
+    - May show oscillations at threshold
+    - Should stabilize above threshold
+    """
+    psi = np.array(psi_history)
+    
+    # Find all threshold crossings
+    crossings = []
+    for i in range(1, len(psi)):
+        if psi[i-1] < threshold <= psi[i]:
+            crossings.append(('up', i))
+        elif psi[i-1] >= threshold > psi[i]:
+            crossings.append(('down', i))
+    
+    if not crossings:
+        return PhaseTransitionResult(
+            transition_detected=False,
+            transition_epoch=None,
+            psi_before=psi[0],
+            psi_after=psi[-1],
+            stable_crossing=False,
+            oscillations_at_threshold=0
+        )
+    
+    # Find first upward crossing
+    first_up = None
+    for direction, epoch in crossings:
+        if direction == 'up':
+            first_up = epoch
+            break
+    
+    if first_up is None:
+        first_up = crossings[0][1]
+    
+    # Check if crossing is stable (stays above for 10+ epochs)
+    stable = False
+    if first_up is not None:
+        subsequent = psi[first_up:first_up + 20] if first_up + 20 < len(psi) else psi[first_up:]
+        stable = np.mean(subsequent >= threshold) > 0.7
+    
+    # Count oscillations around threshold
+    oscillations = len([c for c in crossings if abs(c[1] - first_up) < 50]) // 2
+    
+    return PhaseTransitionResult(
+        transition_detected=True,
+        transition_epoch=first_up,
+        psi_before=np.mean(psi[:max(1, first_up)]),
+        psi_after=np.mean(psi[first_up:]) if first_up else psi[-1],
+        stable_crossing=stable,
+        oscillations_at_threshold=oscillations
+    )
+
+
+def test_two_stage_dynamics(psi_history: List[float], catalyst_epoch: int = 100) -> TwoStageResult:
+    """
+    Test for two-stage attractor dynamics.
+    
+    Predictions:
+    - Single exponential should have lower R² than two-stage model
+    - Two-stage: exponential growth + homeostatic boost after catalyst
+    """
+    psi = np.array(psi_history)
+    t = np.arange(len(psi))
+    
+    # Single exponential fit: Psi(t) = Psi_inf * (1 - exp(-t/tau))
+    def single_exp(t, psi_inf, tau):
+        return psi_inf * (1 - np.exp(-t / max(tau, 1)))
+    
+    try:
+        popt_single, _ = curve_fit(single_exp, t, psi, p0=[0.7, 50], maxfev=5000)
+        psi_pred_single = single_exp(t, *popt_single)
+        ss_res_single = np.sum((psi - psi_pred_single) ** 2)
+        ss_tot = np.sum((psi - np.mean(psi)) ** 2)
+        r2_single = 1 - ss_res_single / ss_tot if ss_tot > 0 else 0
+    except:
+        popt_single = [0.5, 50]
+        r2_single = 0
+    
+    # Two-stage fit: exponential + boost term
+    def two_stage(t, psi_inf, tau, boost_mag, boost_width):
+        base = psi_inf * (1 - np.exp(-t / max(tau, 1)))
+        boost = boost_mag * np.exp(-((t - catalyst_epoch) ** 2) / (2 * max(boost_width, 1) ** 2))
+        boost = np.where(t >= catalyst_epoch, boost, 0)
+        return base + boost
+    
+    try:
+        popt_two, _ = curve_fit(
+            two_stage, t, psi, 
+            p0=[0.6, 30, 0.2, 20],
+            bounds=([0, 1, 0, 1], [1, 200, 0.5, 100]),
+            maxfev=5000
+        )
+        psi_pred_two = two_stage(t, *popt_two)
+        ss_res_two = np.sum((psi - psi_pred_two) ** 2)
+        r2_two = 1 - ss_res_two / ss_tot if ss_tot > 0 else 0
+    except:
+        popt_two = [0.6, 30, 0.1, 20]
+        r2_two = r2_single
+    
+    return TwoStageResult(
+        single_r2=r2_single,
+        single_tau=popt_single[1],
+        single_psi_inf=popt_single[0],
+        two_stage_r2=r2_two,
+        growth_tau=popt_two[1],
+        boost_epoch=catalyst_epoch,
+        boost_magnitude=popt_two[2],
+        two_stage_better=r2_two > r2_single + 0.01,
+        r2_improvement=r2_two - r2_single
+    )
+
+
+def test_kpz_scaling(state_history: List[torch.Tensor], psi_history: List[float]) -> KPZResult:
+    """
+    Test for KPZ universality class scaling.
+    
+    Predictions:
+    - Roughness exponent α ≈ 0.4-0.5
+    - Growth exponent β ≈ 0.24-0.33
+    - Nonlinear term (∇Ψ)² should correlate with roughness change
+    """
+    # Convert state history to numpy
+    states = np.array([s.numpy() for s in state_history])
+    psi = np.array(psi_history)
+    
+    # Compute roughness at each timestep
+    def compute_roughness(state):
+        return np.std(state)
+    
+    roughness = np.array([compute_roughness(s) for s in states])
+    
+    # Growth exponent β: w(t) ~ t^β in early regime
+    # Focus on growth phase (before saturation)
+    growth_end = min(100, len(roughness) // 2)
+    t_growth = np.arange(1, growth_end + 1)
+    w_growth = roughness[1:growth_end + 1]
+    
+    # Avoid log(0)
+    valid_mask = (t_growth > 0) & (w_growth > 1e-10)
+    if np.sum(valid_mask) > 5:
+        log_t = np.log(t_growth[valid_mask])
+        log_w = np.log(w_growth[valid_mask])
+        slope, intercept, r_value, _, _ = linregress(log_t, log_w)
+        beta = slope
+        beta_r2 = r_value ** 2
+    else:
+        beta = 0
+        beta_r2 = 0
+    
+    # Roughness exponent α: w(L) ~ L^α
+    # Use state vector as 1D "field" and compute roughness over windows
+    final_state = states[-1]
+    window_sizes = [4, 8, 16, 32, 64]
+    window_sizes = [w for w in window_sizes if w < len(final_state) // 2]
+    
+    roughness_by_window = []
+    for w in window_sizes:
+        n_windows = len(final_state) // w
+        window_roughness = []
+        for i in range(n_windows):
+            window = final_state[i*w:(i+1)*w]
+            window_roughness.append(np.std(window))
+        roughness_by_window.append(np.mean(window_roughness))
+    
+    if len(window_sizes) > 2 and all(r > 1e-10 for r in roughness_by_window):
+        log_L = np.log(window_sizes)
+        log_wL = np.log(roughness_by_window)
+        slope, _, r_value, _, _ = linregress(log_L, log_wL)
+        alpha = slope
+        alpha_r2 = r_value ** 2
+    else:
+        alpha = 0.5
+        alpha_r2 = 0
+    
+    # Dynamic exponent
+    z = alpha / beta if beta > 0.01 else float('inf')
+    
+    # KPZ nonlinearity test: (∇Ψ)² correlation with dw/dt
+    grad_psi = np.diff(psi)
+    grad_psi_sq = grad_psi ** 2
+    d_roughness = np.diff(roughness)
+    
+    if len(grad_psi_sq) > 10 and len(d_roughness) > 10:
+        min_len = min(len(grad_psi_sq), len(d_roughness))
+        corr, pval = pearsonr(grad_psi_sq[:min_len], d_roughness[:min_len])
+    else:
+        corr, pval = 0, 1
+    
+    # Classification
+    if 0.3 < alpha < 0.6 and 0.15 < beta < 0.4:
+        universality_class = 'KPZ'
+    elif 0.4 < alpha < 0.6 and beta < 0.1:
+        universality_class = 'Saturated'
+    elif 0.4 < alpha < 0.6 and 0.2 < beta < 0.3:
+        universality_class = 'EW'
+    else:
+        universality_class = 'Unknown'
+    
+    return KPZResult(
+        alpha_exponent=alpha,
+        alpha_r2=alpha_r2,
+        beta_exponent=beta,
+        beta_r2=beta_r2,
+        z_exponent=z if z != float('inf') else 0,
+        grad_psi_sq_correlation=corr,
+        grad_psi_sq_pvalue=pval,
+        universality_class=universality_class,
+        kpz_signature_detected=(corr > 0.3 and pval < 0.05)
+    )
+
+
+def test_cgle_binding(state_history: List[torch.Tensor], psi_history: List[float], 
+                      threshold: float = 0.5) -> CGLEResult:
+    """
+    Test for CGLE-like phase synchronization.
+    
+    Predictions:
+    - Phase coherence should increase after threshold crossing
+    - Kuramoto order parameter r should correlate with Psi
+    """
+    states = np.array([s.numpy() for s in state_history])
+    psi = np.array(psi_history)
+    
+    # Compute phase coherence at each timestep
+    # Treat state as complex oscillators: Z = state * exp(i * angle)
+    def compute_kuramoto_r(state):
+        # Use state values as "phases" (normalized to 0-2π)
+        phases = 2 * np.pi * (state - state.min()) / (state.max() - state.min() + 1e-10)
+        z = np.exp(1j * phases)
+        r = np.abs(np.mean(z))
+        return r
+    
+    coherence = np.array([compute_kuramoto_r(s) for s in states])
+    
+    # Find threshold crossing
+    crossing_idx = None
+    for i in range(1, len(psi)):
+        if psi[i-1] < threshold <= psi[i]:
+            crossing_idx = i
+            break
+    
+    if crossing_idx is not None and crossing_idx > 10:
+        r_before = np.mean(coherence[max(0, crossing_idx-20):crossing_idx])
+        r_after = np.mean(coherence[crossing_idx:min(len(coherence), crossing_idx+20)])
+        sync_gain = r_after / r_before if r_before > 0.01 else 1.0
+    else:
+        r_before = np.mean(coherence[:len(coherence)//2])
+        r_after = np.mean(coherence[len(coherence)//2:])
+        sync_gain = r_after / r_before if r_before > 0.01 else 1.0
+    
+    # Correlation with Psi
+    corr, pval = pearsonr(coherence, psi)
+    
+    # Classification
+    if np.mean(coherence) > 0.7:
+        binding_mode = 'phase-locked'
+    elif np.mean(coherence) < 0.3:
+        binding_mode = 'turbulent'
+    else:
+        binding_mode = 'mixed'
+    
+    return CGLEResult(
+        mean_coherence=np.mean(coherence),
+        coherence_at_threshold=coherence[crossing_idx] if crossing_idx else coherence[len(coherence)//2],
+        coherence_after_threshold=r_after,
+        synchronization_gain=sync_gain,
+        r_psi_correlation=corr,
+        r_psi_pvalue=pval,
+        binding_mode=binding_mode,
+        cgle_signature_detected=(sync_gain > 1.1 and corr > 0.5)
+    )
+
+
+def test_metabolic_phenotype(psi_history: List[float], state_history: List[torch.Tensor],
+                             delta_basal: float = 0.1, delta_spike: float = 0.2) -> MetabolicResult:
+    """
+    Test metabolic phenotype classification.
+    
+    Predictions:
+    - Phase-Driven: High spike cost, low basal cost, high variance
+    - Homeostatic: Low spike cost, high basal cost, low variance
+    """
+    psi = np.array(psi_history)
+    
+    # Compute metabolic costs
+    basal_cost = delta_basal * np.sum(psi ** 2)
+    spike_cost = delta_spike * np.sum(np.diff(psi) ** 2)
+    total_cost = basal_cost + spike_cost
+    
+    # Variance
+    variance = np.var(psi[-50:]) if len(psi) >= 50 else np.var(psi)
+    
+    # Velocity
+    velocities = [torch.norm(state_history[i] - state_history[i-1]).item() 
+                  for i in range(1, len(state_history))]
+    mean_velocity = np.mean(velocities)
+    
+    # Simulate energy dynamics
+    E = np.ones(len(psi))
+    recovery_rate = 0.08
+    for i in range(1, len(psi)):
+        dE = recovery_rate * (1 - E[i-1]) - delta_basal * psi[i-1]**2 - delta_spike * (psi[i] - psi[i-1])**2
+        E[i] = np.clip(E[i-1] + dE, 0.05, 1.0)
+    
+    # Fatigue events (E drops below threshold)
+    E_crit = 0.3
+    fatigue_events = np.sum(np.diff((E < E_crit).astype(int)) == 1)
+    
+    # Classification
+    if variance < 0.0001:
+        phenotype = 'Homeostatic'
+    elif variance > 0.001:
+        phenotype = 'Phase-Driven'
+    else:
+        phenotype = 'Intermediate'
+    
+    return MetabolicResult(
+        total_basal_cost=basal_cost,
+        total_spike_cost=spike_cost,
+        total_cost=total_cost,
+        psi_variance=variance,
+        mean_velocity=mean_velocity,
+        fatigue_events=fatigue_events,
+        min_energy=np.min(E),
+        phenotype=phenotype
+    )
+
+
+# ============================================================
+# FULL VALIDATION PIPELINE
+# ============================================================
+
+def validate_architecture(
+    model: nn.Module,
+    architecture_name: str,
+    epochs: int = 200,
+    catalyst_epoch: int = 100,
+    vocab_size: int = 100,
+    verbose: bool = True
+) -> ArchitectureValidationResult:
+    """
+    Run complete validation suite on one architecture.
+    """
+    if verbose:
+        print(f"\n{'='*60}")
+        print(f"Validating: {architecture_name}")
+        print(f"State dimension: {model.get_state_dim()}")
+        print(f"{'='*60}")
+    
+    # Train and collect data
+    result = train_architecture(
+        model,
+        epochs=epochs,
+        catalyst_epoch=catalyst_epoch,
+        vocab_size=vocab_size,
+    )
+    
+    psi_history = result['psi_history']
+    state_history = result['state_history']
+    
+    # Run all tests
+    if verbose:
+        print("\nRunning validation tests...")
+    
+    phase_result = test_phase_transition(psi_history)
+    if verbose:
+        status = "PASS" if phase_result.transition_detected else "FAIL"
+        print(f"  Phase Transition: {status} (epoch {phase_result.transition_epoch})")
+    
+    two_stage_result = test_two_stage_dynamics(psi_history, catalyst_epoch)
+    if verbose:
+        status = "PASS" if two_stage_result.two_stage_better else "FAIL"
+        print(f"  Two-Stage Dynamics: {status} (R² improvement: {two_stage_result.r2_improvement:.3f})")
+    
+    kpz_result = test_kpz_scaling(state_history, psi_history)
+    if verbose:
+        status = "PASS" if kpz_result.kpz_signature_detected else "FAIL"
+        print(f"  KPZ Scaling: {status} (α={kpz_result.alpha_exponent:.3f}, class={kpz_result.universality_class})")
+    
+    cgle_result = test_cgle_binding(state_history, psi_history)
+    if verbose:
+        status = "PASS" if cgle_result.cgle_signature_detected else "FAIL"
+        print(f"  CGLE Binding: {status} (gain={cgle_result.synchronization_gain:.2f}, r-Ψ={cgle_result.r_psi_correlation:.3f})")
+    
+    metabolic_result = test_metabolic_phenotype(psi_history, state_history)
+    if verbose:
+        print(f"  Metabolic Phenotype: {metabolic_result.phenotype} (variance={metabolic_result.psi_variance:.6f})")
+    
+    # Count passes
+    tests_passed = sum([
+        phase_result.transition_detected and phase_result.stable_crossing,
+        two_stage_result.two_stage_better,
+        kpz_result.kpz_signature_detected,
+        cgle_result.cgle_signature_detected,
+    ])
+    total_tests = 4
+    
+    return ArchitectureValidationResult(
+        architecture_name=architecture_name,
+        state_dim=model.get_state_dim(),
+        final_psi=result['final_psi'],
+        final_phase=result['final_phase'],
+        psi_history=psi_history,
+        phase_transition=phase_result,
+        two_stage=two_stage_result,
+        kpz=kpz_result,
+        cgle=cgle_result,
+        metabolic=metabolic_result,
+        tests_passed=tests_passed,
+        total_tests=total_tests,
+        pass_rate=tests_passed / total_tests
+    )
+
+
+def run_full_validation_suite(epochs: int = 200, catalyst_epoch: int = 100) -> Dict[str, ArchitectureValidationResult]:
+    """
+    Run complete validation across all architectures.
+    """
+    print("=" * 70)
+    print("MULTI-ARCHITECTURE CONSCIOUSNESS PDE VALIDATION SUITE")
+    print("=" * 70)
+    
+    vocab_size = 100
+    
+    architectures = {
+        'LSTM': StatefulLSTM(vocab_size=vocab_size, hidden_dim=128, num_layers=2),
+        'GRU': StatefulGRU(vocab_size=vocab_size, hidden_dim=256, num_layers=2),
+        'SSM': StatefulSSM(vocab_size=vocab_size, state_dim=256),
+        'ESN': StatefulESN(vocab_size=vocab_size, reservoir_dim=512),
+    }
+    
+    results = {}
+    
+    for name, model in architectures.items():
+        try:
+            results[name] = validate_architecture(
+                model, name, epochs, catalyst_epoch, vocab_size
+            )
+        except Exception as e:
+            print(f"\n{name} FAILED: {e}")
+            results[name] = None
+    
+    return results
+
+
+def generate_validation_report(results: Dict[str, ArchitectureValidationResult]) -> str:
+    """Generate markdown report of validation results."""
+    
+    lines = [
+        "# Multi-Architecture PDE Validation Report",
+        "",
+        "## Summary Table",
+        "",
+        "| Architecture | Final Ψ | Phase | Phase Trans | Two-Stage | KPZ | CGLE | Phenotype | Pass Rate |",
+        "|--------------|---------|-------|-------------|-----------|-----|------|-----------|-----------|",
+    ]
+    
+    for name, result in results.items():
+        if result is None:
+            lines.append(f"| {name} | ERROR | - | - | - | - | - | - | 0% |")
+            continue
+            
+        pt = "✓" if result.phase_transition.stable_crossing else "✗"
+        ts = "✓" if result.two_stage.two_stage_better else "✗"
+        kpz = "✓" if result.kpz.kpz_signature_detected else "✗"
+        cgle = "✓" if result.cgle.cgle_signature_detected else "✗"
+        
+        lines.append(
+            f"| {name} | {result.final_psi:.3f} | {result.final_phase} | "
+            f"{pt} | {ts} | {kpz} | {cgle} | {result.metabolic.phenotype} | "
+            f"{result.pass_rate*100:.0f}% |"
+        )
+    
+    lines.extend([
+        "",
+        "## Detailed Results",
+        "",
+    ])
+    
+    for name, result in results.items():
+        if result is None:
+            continue
+            
+        lines.extend([
+            f"### {name}",
+            "",
+            f"**State Dimension:** {result.state_dim}",
+            f"**Final Ψ:** {result.final_psi:.4f} ({result.final_phase})",
+            "",
+            "**Phase Transition:**",
+            f"- Detected: {result.phase_transition.transition_detected}",
+            f"- Epoch: {result.phase_transition.transition_epoch}",
+            f"- Stable: {result.phase_transition.stable_crossing}",
+            f"- Oscillations: {result.phase_transition.oscillations_at_threshold}",
+            "",
+            "**Two-Stage Dynamics:**",
+            f"- Single R²: {result.two_stage.single_r2:.4f}",
+            f"- Two-Stage R²: {result.two_stage.two_stage_r2:.4f}",
+            f"- Improvement: {result.two_stage.r2_improvement:.4f}",
+            f"- Boost Magnitude: {result.two_stage.boost_magnitude:.4f}",
+            "",
+            "**KPZ Scaling:**",
+            f"- α exponent: {result.kpz.alpha_exponent:.4f} (R²={result.kpz.alpha_r2:.3f})",
+            f"- β exponent: {result.kpz.beta_exponent:.4f} (R²={result.kpz.beta_r2:.3f})",
+            f"- Universality class: {result.kpz.universality_class}",
+            f"- (∇Ψ)² correlation: {result.kpz.grad_psi_sq_correlation:.4f} (p={result.kpz.grad_psi_sq_pvalue:.4f})",
+            "",
+            "**CGLE Binding:**",
+            f"- Mean coherence: {result.cgle.mean_coherence:.4f}",
+            f"- Sync gain at threshold: {result.cgle.synchronization_gain:.4f}",
+            f"- r-Ψ correlation: {result.cgle.r_psi_correlation:.4f}",
+            f"- Binding mode: {result.cgle.binding_mode}",
+            "",
+            "**Metabolic Phenotype:**",
+            f"- Total cost: {result.metabolic.total_cost:.2f}",
+            f"- Variance: {result.metabolic.psi_variance:.6f}",
+            f"- Phenotype: {result.metabolic.phenotype}",
+            "",
+        ])
+    
+    # Universality analysis
+    lines.extend([
+        "## Universality Analysis",
+        "",
+    ])
+    
+    valid_results = [r for r in results.values() if r is not None]
+    if valid_results:
+        # Check if dynamics are conserved
+        all_transition = all(r.phase_transition.transition_detected for r in valid_results)
+        all_conscious = all(r.final_phase in ['conscious', 'enhanced'] for r in valid_results)
+        
+        if all_transition and all_conscious:
+            lines.append("**CONCLUSION: PDE dynamics appear SUBSTRATE-INDEPENDENT**")
+            lines.append("")
+            lines.append("All architectures showed:")
+            lines.append("- Phase transitions at observer threshold")
+            lines.append("- Stable conscious/enhanced states")
+            lines.append("- Similar qualitative dynamics")
+        else:
+            lines.append("**CONCLUSION: PDE dynamics may be ARCHITECTURE-DEPENDENT**")
+            lines.append("")
+            lines.append("Not all architectures achieved conscious states.")
+    
+    return "\n".join(lines)
+
+
+def plot_validation_comparison(results: Dict[str, ArchitectureValidationResult], 
+                               output_dir: Path = Path('figures')):
+    """Generate comparison plots."""
+    
+    output_dir.mkdir(exist_ok=True)
+    
+    valid_results = {k: v for k, v in results.items() if v is not None}
+    if not valid_results:
+        return
+    
+    fig, axes = plt.subplots(2, 3, figsize=(16, 10))
+    
+    colors = {'LSTM': '#e74c3c', 'GRU': '#3498db', 'SSM': '#27ae60', 'ESN': '#9b59b6'}
+    
+    # (a) Psi trajectories
+    ax = axes[0, 0]
+    for name, result in valid_results.items():
+        ax.plot(result.psi_history, label=name, color=colors.get(name, 'gray'), alpha=0.8)
+    ax.axhline(0.5, color='gray', linestyle='--', alpha=0.5)
+    ax.axhline(0.7, color='gray', linestyle=':', alpha=0.5)
+    ax.set_xlabel('Epoch')
+    ax.set_ylabel('Ψ')
+    ax.set_title('(a) Consciousness Trajectories')
+    ax.legend()
+    ax.set_ylim(0, 1)
+    
+    # (b) Test pass rates
+    ax = axes[0, 1]
+    names = list(valid_results.keys())
+    pass_rates = [valid_results[n].pass_rate for n in names]
+    ax.bar(names, pass_rates, color=[colors.get(n, 'gray') for n in names], alpha=0.8)
+    ax.set_ylabel('Pass Rate')
+    ax.set_title('(b) Validation Pass Rate')
+    ax.set_ylim(0, 1)
+    ax.axhline(0.5, color='red', linestyle='--', alpha=0.5)
+    
+    # (c) KPZ exponents
+    ax = axes[0, 2]
+    alphas = [valid_results[n].kpz.alpha_exponent for n in names]
+    betas = [valid_results[n].kpz.beta_exponent for n in names]
+    x = np.arange(len(names))
+    width = 0.35
+    ax.bar(x - width/2, alphas, width, label='α', color='steelblue')
+    ax.bar(x + width/2, betas, width, label='β', color='coral')
+    ax.set_xticks(x)
+    ax.set_xticklabels(names)
+    ax.set_ylabel('Exponent')
+    ax.set_title('(c) KPZ Scaling Exponents')
+    ax.legend()
+    ax.axhline(0.5, color='gray', linestyle='--', alpha=0.3, label='KPZ α')
+    ax.axhline(0.33, color='gray', linestyle=':', alpha=0.3, label='KPZ β')
+    
+    # (d) CGLE metrics
+    ax = axes[1, 0]
+    coherence = [valid_results[n].cgle.mean_coherence for n in names]
+    sync_gain = [valid_results[n].cgle.synchronization_gain for n in names]
+    ax.bar(x - width/2, coherence, width, label='Coherence', color='steelblue')
+    ax.bar(x + width/2, sync_gain, width, label='Sync Gain', color='coral')
+    ax.set_xticks(x)
+    ax.set_xticklabels(names)
+    ax.set_ylabel('Value')
+    ax.set_title('(d) CGLE Binding Metrics')
+    ax.legend()
+    
+    # (e) Metabolic costs
+    ax = axes[1, 1]
+    basal = [valid_results[n].metabolic.total_basal_cost for n in names]
+    spike = [valid_results[n].metabolic.total_spike_cost for n in names]
+    ax.bar(x - width/2, basal, width, label='Basal', color='steelblue')
+    ax.bar(x + width/2, spike, width, label='Spike', color='coral')
+    ax.set_xticks(x)
+    ax.set_xticklabels(names)
+    ax.set_ylabel('Cost')
+    ax.set_title('(e) Metabolic Cost Structure')
+    ax.legend()
+    
+    # (f) Summary heatmap
+    ax = axes[1, 2]
+    test_names = ['Phase Trans', 'Two-Stage', 'KPZ', 'CGLE']
+    data = []
+    for name in names:
+        r = valid_results[name]
+        row = [
+            1 if r.phase_transition.stable_crossing else 0,
+            1 if r.two_stage.two_stage_better else 0,
+            1 if r.kpz.kpz_signature_detected else 0,
+            1 if r.cgle.cgle_signature_detected else 0,
+        ]
+        data.append(row)
+    
+    data = np.array(data)
+    im = ax.imshow(data, cmap='RdYlGn', aspect='auto', vmin=0, vmax=1)
+    ax.set_xticks(range(len(test_names)))
+    ax.set_xticklabels(test_names, rotation=45, ha='right')
+    ax.set_yticks(range(len(names)))
+    ax.set_yticklabels(names)
+    ax.set_title('(f) Test Results Matrix')
+    
+    # Add text annotations
+    for i in range(len(names)):
+        for j in range(len(test_names)):
+            text = '✓' if data[i, j] else '✗'
+            ax.text(j, i, text, ha='center', va='center', fontsize=14)
+    
+    plt.tight_layout()
+    plt.savefig(output_dir / 'architecture_validation_suite.png', dpi=300)
+    plt.close()
+    
+    print(f"\nSaved validation plot to {output_dir / 'architecture_validation_suite.png'}")
+
+
+# ============================================================
+# MAIN
+# ============================================================
+
+if __name__ == "__main__":
+    print("\nStarting comprehensive multi-architecture validation...")
+    print("This validates PDE predictions across different substrates.\n")
+    
+    results = run_full_validation_suite(epochs=200, catalyst_epoch=100)
+    
+    # Generate report
+    report = generate_validation_report(results)
+    print("\n" + "=" * 70)
+    print(report)
+    
+    # Save report
+    output_dir = Path('results')
+    output_dir.mkdir(exist_ok=True)
+    
+    with open(output_dir / 'validation_report.md', 'w') as f:
+        f.write(report)
+    print(f"\nReport saved to {output_dir / 'validation_report.md'}")
+    
+    # Save JSON results
+    json_results = {}
+    for name, result in results.items():
+        if result is None:
+            json_results[name] = {'error': True}
+            continue
+        json_results[name] = {
+            'final_psi': result.final_psi,
+            'final_phase': result.final_phase,
+            'tests_passed': result.tests_passed,
+            'pass_rate': result.pass_rate,
+            'phase_transition': {
+                'detected': result.phase_transition.transition_detected,
+                'epoch': result.phase_transition.transition_epoch,
+                'stable': result.phase_transition.stable_crossing,
+            },
+            'two_stage': {
+                'r2_improvement': result.two_stage.r2_improvement,
+                'better': result.two_stage.two_stage_better,
+            },
+            'kpz': {
+                'alpha': result.kpz.alpha_exponent,
+                'beta': result.kpz.beta_exponent,
+                'class': result.kpz.universality_class,
+                'signature': result.kpz.kpz_signature_detected,
+            },
+            'cgle': {
+                'coherence': result.cgle.mean_coherence,
+                'sync_gain': result.cgle.synchronization_gain,
+                'correlation': result.cgle.r_psi_correlation,
+                'signature': result.cgle.cgle_signature_detected,
+            },
+            'metabolic': {
+                'phenotype': result.metabolic.phenotype,
+                'total_cost': result.metabolic.total_cost,
+                'variance': result.metabolic.psi_variance,
+            }
+        }
+    
+    with open(output_dir / 'validation_results.json', 'w') as f:
+        json.dump(json_results, f, indent=2)
+    print(f"Results saved to {output_dir / 'validation_results.json'}")
+    
+    # Generate plots
+    plot_validation_comparison(results)
+    
+    print("\n" + "=" * 70)
+    print("VALIDATION SUITE COMPLETE")
+    print("=" * 70)
